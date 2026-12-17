@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   claimOrganizerPasscode,
+  closeStore,
   createWaitlistEntry,
   deleteWaitlistEntry,
   getEventConfig,
@@ -39,7 +41,7 @@ import type { DepositStatus, PublicEventResponse, TierDemandSummary } from './sr
 
 dotenv.config();
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const SESSION_SECRET =
   process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
@@ -99,6 +101,7 @@ async function startServer() {
 
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(
     express.json({
       limit: '100kb',
@@ -107,6 +110,17 @@ async function startServer() {
       },
     })
   );
+
+  // Healthcheck for CI smoke checks, Docker, and cloud load balancers
+  app.get('/api/health', (_req: Request, res: Response) => {
+    const storage = getStorageStatus();
+    res.json({
+      ok: true,
+      status: 'ok',
+      uptimeSeconds: Math.round(process.uptime()),
+      storage: storage.mode,
+    });
+  });
 
   // Public event & aggregate demand (no guest PII exposed)
   app.get('/api/event', async (_req: Request, res: Response) => {
@@ -308,7 +322,7 @@ async function startServer() {
 
       const appBaseUrl =
         process.env.APP_URL?.trim() ||
-        `${req.protocol}://${req.get('host') ?? 'localhost:3000'}`;
+        `${req.protocol}://${req.get('host') ?? `localhost:${PORT}`}`;
 
       const gatewayResult = await initiateBirrGatePayment({
         txRef,
@@ -853,6 +867,10 @@ async function startServer() {
     }
   });
 
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -862,15 +880,41 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    const indexHtmlPath = path.join(distDir, 'index.html');
+    if (!fs.existsSync(indexHtmlPath)) {
+      throw new Error(
+        'Production build missing: dist/index.html not found. Run "npm run build" before starting in production.'
+      );
+    }
+    app.use(
+      express.static(distDir, {
+        maxAge: '1h',
+        index: false,
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(indexHtmlPath);
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[server] Nocturne listening on http://localhost:${PORT}`);
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`[server] Nocturne listening on http://0.0.0.0:${PORT}`);
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[server] Received ${signal}, shutting down gracefully...`);
+    server.close(() => {
+      void closeStore().finally(() => process.exit(0));
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 startServer().catch((err) => {

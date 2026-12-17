@@ -1,0 +1,274 @@
+name: CI & Deploy
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/master' }}
+
+jobs:
+  verify:
+    name: Typecheck, Test & Production Smoke Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+
+      - name: TypeScript type check
+        run: npm run lint
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build production client bundle
+        run: npm run build
+
+      - name: Smoke test production server
+        run: |
+          PORT=3100 NODE_ENV=production node server.ts > /tmp/nocturne-ci.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true; rm -rf .data' EXIT
+
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3100/api/health > /tmp/health.json 2>/dev/null; then
+              READY=1
+              break
+            fi
+            sleep 0.5
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "Production server failed to become healthy:"
+            cat /tmp/nocturne-ci.log || true
+            exit 1
+          fi
+
+          cat /tmp/health.json
+          node -e "const h = JSON.parse(require('fs').readFileSync('/tmp/health.json','utf8')); if (!h.ok) process.exit(1);"
+          curl -fsS http://127.0.0.1:3100/api/event | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); if (!d.config || !d.demand) process.exit(1);"
+          curl -fsS http://127.0.0.1:3100/ | grep -q '<div id="root"></div>'
+          STATUS_CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/api/nonexistent)
+          test "$STATUS_CODE" = "404"
+
+  docker-verify:
+    name: Build & Verify Docker Image
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build production container image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: nocturne:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test production container
+        run: |
+          docker run -d --rm --name nocturne-smoke -p 3200:8080 nocturne:ci
+          trap 'docker stop nocturne-smoke 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3200/api/health > /tmp/docker-health.json 2>/dev/null; then
+              cat /tmp/docker-health.json
+              exit 0
+            fi
+            sleep 0.5
+          done
+
+          docker logs nocturne-smoke || true
+          exit 1
+
+  deploy:
+    name: Deploy Application
+    needs: [verify, docker-verify]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Detect deployment target
+        id: target
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          ENABLE_GHCR_PUSH: ${{ vars.ENABLE_GHCR_PUSH }}
+        run: |
+          if [ -n "$DEPLOY_WEBHOOK_URL" ]; then
+            echo "mode=webhook" >> "$GITHUB_OUTPUT"
+          elif [ -n "$GCP_SA_KEY" ] && [ -n "$GCP_PROJECT_ID" ]; then
+            echo "mode=cloudrun" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "::notice::CI checks and Docker verification passed. To trigger automatic CD, add DEPLOY_WEBHOOK_URL (Render/Railway/Coolify) or GCP_SA_KEY + GCP_PROJECT_ID (Cloud Run) in Repository Settings -> Secrets and variables -> Actions."
+          fi
+
+          if [ "$ENABLE_GHCR_PUSH" = "true" ]; then
+            echo "push_ghcr=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "push_ghcr=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to GitHub Container Registry
+        if: steps.target.outputs.push_ghcr == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        if: steps.target.outputs.push_ghcr == 'true'
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+
+      - name: Set up Docker Buildx for GHCR
+        if: steps.target.outputs.push_ghcr == 'true'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image to GHCR
+        if: steps.target.outputs.push_ghcr == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Trigger deployment webhook
+        if: steps.target.outputs.mode == 'webhook'
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+          DEPLOY_HEALTHCHECK_URL: ${{ secrets.DEPLOY_HEALTHCHECK_URL }}
+        run: |
+          curl -fsSL -X POST "$DEPLOY_WEBHOOK_URL"
+          echo "Deployment webhook triggered successfully."
+          if [ -n "$DEPLOY_HEALTHCHECK_URL" ]; then
+            echo "Waiting for $DEPLOY_HEALTHCHECK_URL..."
+            sleep 15
+            for i in $(seq 1 24); do
+              if curl -fsS "$DEPLOY_HEALTHCHECK_URL" > /dev/null 2>&1; then
+                echo "Deployed app is healthy."
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "::warning::Deployment webhook triggered, but healthcheck did not respond within 2 minutes."
+          fi
+
+      - name: Authenticate to Google Cloud
+        if: steps.target.outputs.mode == 'cloudrun'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Google Cloud SDK
+        if: steps.target.outputs.mode == 'cloudrun'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy to Google Cloud Run
+        if: steps.target.outputs.mode == 'cloudrun'
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ secrets.GCP_REGION }}
+          CLOUD_RUN_SERVICE: ${{ secrets.CLOUD_RUN_SERVICE }}
+          APP_URL: ${{ secrets.APP_URL }}
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DB_NAME: ${{ secrets.MONGODB_DB_NAME }}
+          ORGANIZER_PASSCODE: ${{ secrets.ORGANIZER_PASSCODE }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          BIRR_GATE_API_URL: ${{ secrets.BIRR_GATE_API_URL }}
+          BIRR_GATE_API_KEY: ${{ secrets.BIRR_GATE_API_KEY }}
+          BIRR_GATE_WEBHOOK_SECRET: ${{ secrets.BIRR_GATE_WEBHOOK_SECRET }}
+          BIRR_GATE_INIT_PATH: ${{ secrets.BIRR_GATE_INIT_PATH }}
+          BIRR_GATE_VERIFY_PATH: ${{ secrets.BIRR_GATE_VERIFY_PATH }}
+          BIRR_GATE_PROJECT_ID: ${{ secrets.BIRR_GATE_PROJECT_ID }}
+          BIRR_GATE_TELEBIRR_NUMBER: ${{ secrets.BIRR_GATE_TELEBIRR_NUMBER }}
+          BIRR_GATE_TELEBIRR_NAME: ${{ secrets.BIRR_GATE_TELEBIRR_NAME }}
+        run: |
+          REGION="${GCP_REGION:-europe-west2}"
+          SERVICE="${CLOUD_RUN_SERVICE:-nocturne}"
+
+          ENV_ARGS=()
+          ENV_FILE="/tmp/cloudrun-env.yaml"
+          node -e '
+            const fs = require("fs");
+            const keys = [
+              "APP_URL",
+              "MONGODB_URI",
+              "MONGODB_DB_NAME",
+              "ORGANIZER_PASSCODE",
+              "SESSION_SECRET",
+              "BIRR_GATE_API_URL",
+              "BIRR_GATE_API_KEY",
+              "BIRR_GATE_WEBHOOK_SECRET",
+              "BIRR_GATE_INIT_PATH",
+              "BIRR_GATE_VERIFY_PATH",
+              "BIRR_GATE_PROJECT_ID",
+              "BIRR_GATE_TELEBIRR_NUMBER",
+              "BIRR_GATE_TELEBIRR_NAME",
+            ];
+            const out = {};
+            for (const k of keys) {
+              const v = (process.env[k] || "").trim();
+              if (v) out[k] = v;
+            }
+            if (Object.keys(out).length > 0) {
+              const lines = Object.entries(out).map(([k, v]) => `${k}: ${JSON.stringify(v)}`);
+              fs.writeFileSync("/tmp/cloudrun-env.yaml", lines.join("\n") + "\n", { mode: 0o600 });
+            }
+          '
+
+          if [ -f "$ENV_FILE" ]; then
+            ENV_ARGS+=(--env-vars-file "$ENV_FILE")
+          fi
+
+          gcloud run deploy "$SERVICE" \
+            --source . \
+            --project "$GCP_PROJECT_ID" \
+            --region "$REGION" \
+            --allow-unauthenticated \
+            --port 8080 \
+            "${ENV_ARGS[@]}"
+
+          rm -f "$ENV_FILE"

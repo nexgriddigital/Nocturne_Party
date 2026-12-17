@@ -1,0 +1,14 @@
+node_modules
+dist
+build
+coverage
+.git
+.github
+.data
+.playwright-cli
+.aistudio
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
