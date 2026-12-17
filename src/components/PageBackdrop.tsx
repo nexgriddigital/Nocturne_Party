@@ -1,12 +1,13 @@
 import { useState } from 'react';
+import { assetUrl } from '../utils/api.ts';
 
 interface PageBackdropProps {
   variant: 'stage' | 'spotlights' | 'split';
   scrimClassName?: string;
 }
 
-const STAGE_SRC = '/assets/aistudio/download__3__6ff52719.jpg';
-const SPOTLIGHTS_SRC = '/assets/aistudio/download__2__ad0bb4cf.jpg';
+const STAGE_SRC = assetUrl('assets/aistudio/download__3__6ff52719.jpg');
+const SPOTLIGHTS_SRC = assetUrl('assets/aistudio/download__2__ad0bb4cf.jpg');
 
 export function PageBackdrop({
   variant,

@@ -213,6 +213,7 @@ jobs:
           GCP_REGION: ${{ secrets.GCP_REGION }}
           CLOUD_RUN_SERVICE: ${{ secrets.CLOUD_RUN_SERVICE }}
           APP_URL: ${{ secrets.APP_URL }}
+          CORS_ORIGINS: ${{ secrets.CORS_ORIGINS }}
           MONGODB_URI: ${{ secrets.MONGODB_URI }}
           MONGODB_DB_NAME: ${{ secrets.MONGODB_DB_NAME }}
           ORGANIZER_PASSCODE: ${{ secrets.ORGANIZER_PASSCODE }}
@@ -235,6 +236,7 @@ jobs:
             const fs = require("fs");
             const keys = [
               "APP_URL",
+              "CORS_ORIGINS",
               "MONGODB_URI",
               "MONGODB_DB_NAME",
               "ORGANIZER_PASSCODE",

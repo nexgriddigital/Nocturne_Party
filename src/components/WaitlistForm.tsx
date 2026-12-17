@@ -8,6 +8,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { DepositStatus, TicketTier } from '../types/event.ts';
+import { apiUrl } from '../utils/api.ts';
 import { formatCurrency } from '../utils/revenue.ts';
 import { PageBackdrop } from './PageBackdrop.tsx';
 
@@ -102,7 +103,7 @@ export function WaitlistForm({
     }
     if (!txToRestore) return;
 
-    fetch(`/api/payments/birr-gate/status/${encodeURIComponent(txToRestore)}`)
+    fetch(apiUrl(`/api/payments/birr-gate/status/${encodeURIComponent(txToRestore)}`))
       .then((res) => (res.ok ? res.json() : null))
       .then((data: WaitlistConfirmation | null) => {
         if (!active || !data) return;
@@ -133,7 +134,7 @@ export function WaitlistForm({
         return;
       }
       try {
-        const res = await fetch('/api/payments/birr-gate/verify', {
+        const res = await fetch(apiUrl('/api/payments/birr-gate/verify'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -208,7 +209,7 @@ export function WaitlistForm({
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/waitlist', {
+      const res = await fetch(apiUrl('/api/waitlist'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -274,7 +275,7 @@ export function WaitlistForm({
     }
     setLookupBusy(true);
     try {
-      const res = await fetch('/api/waitlist/lookup', {
+      const res = await fetch(apiUrl('/api/waitlist/lookup'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: cleaned }),
@@ -312,7 +313,7 @@ export function WaitlistForm({
     setPaymentBusy(true);
     setPaymentError(null);
     try {
-      const res = await fetch('/api/payments/birr-gate/initiate', {
+      const res = await fetch(apiUrl('/api/payments/birr-gate/initiate'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -368,7 +369,7 @@ export function WaitlistForm({
     setPaymentBusy(true);
     setPaymentError(null);
     try {
-      const res = await fetch('/api/payments/birr-gate/verify', {
+      const res = await fetch(apiUrl('/api/payments/birr-gate/verify'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -17,6 +17,7 @@ import type {
   WaitlistEntry,
   WaitlistStatus,
 } from '../types/event.ts';
+import { apiUrl } from '../utils/api.ts';
 import {
   buildWaitlistCsv,
   calculateRevenueProjection,
@@ -87,7 +88,7 @@ export function OrganizerDashboard({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/organizer/dashboard', {
+      const res = await fetch(apiUrl('/api/organizer/dashboard'), {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.status === 401) {
@@ -167,7 +168,7 @@ export function OrganizerDashboard({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/organizer/config', {
+      const res = await fetch(apiUrl('/api/organizer/config'), {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -243,7 +244,7 @@ export function OrganizerDashboard({
   async function handleUpdateGuestStatus(id: string, status: WaitlistStatus) {
     setError(null);
     try {
-      const res = await fetch(`/api/organizer/waitlist/${encodeURIComponent(id)}`, {
+      const res = await fetch(apiUrl(`/api/organizer/waitlist/${encodeURIComponent(id)}`), {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -272,7 +273,7 @@ export function OrganizerDashboard({
   async function handleDeleteGuest(id: string) {
     setError(null);
     try {
-      const res = await fetch(`/api/organizer/waitlist/${encodeURIComponent(id)}`, {
+      const res = await fetch(apiUrl(`/api/organizer/waitlist/${encodeURIComponent(id)}`), {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -297,7 +298,7 @@ export function OrganizerDashboard({
     setNotice(null);
     setVerifyingId(id);
     try {
-      const res = await fetch(`/api/organizer/waitlist/${encodeURIComponent(id)}/verify-deposit`, {
+      const res = await fetch(apiUrl(`/api/organizer/waitlist/${encodeURIComponent(id)}/verify-deposit`), {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -337,7 +338,7 @@ export function OrganizerDashboard({
     setNotice(null);
     setSaving(true);
     try {
-      const res = await fetch(`/api/organizer/waitlist/${encodeURIComponent(id)}/deposit-status`, {
+      const res = await fetch(apiUrl(`/api/organizer/waitlist/${encodeURIComponent(id)}/deposit-status`), {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -387,7 +388,7 @@ export function OrganizerDashboard({
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch('/api/organizer/reconnect-db', {
+      const res = await fetch(apiUrl('/api/organizer/reconnect-db'), {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });

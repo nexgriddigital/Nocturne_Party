@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { PublicEventResponse } from '../types/event.ts';
+import { assetUrl } from '../utils/api.ts';
 import { formatCurrency } from '../utils/revenue.ts';
 
 interface HeroSectionProps {
@@ -31,7 +32,7 @@ export function HeroSection({ event }: HeroSectionProps) {
         <div className="relative h-full w-full overflow-hidden bg-[var(--bg-surface)]">
           {!flashImgFailed ? (
             <img
-              src="/assets/aistudio/download__1__985c63e6.jpg"
+              src={assetUrl('assets/aistudio/download__1__985c63e6.jpg')}
               alt=""
               loading="eager"
               decoding="async"
@@ -47,7 +48,7 @@ export function HeroSection({ event }: HeroSectionProps) {
         <div className="relative hidden h-full w-full overflow-hidden bg-[var(--bg-surface)] md:block">
           {!crowdImgFailed ? (
             <img
-              src="/assets/aistudio/download_d0ff2b53.jpg"
+              src={assetUrl('assets/aistudio/download_d0ff2b53.jpg')}
               alt=""
               loading="eager"
               decoding="async"

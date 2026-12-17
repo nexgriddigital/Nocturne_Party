@@ -10,6 +10,7 @@ import { TierShowcase } from './components/TierShowcase.tsx';
 import { TopBar } from './components/TopBar.tsx';
 import { WaitlistForm } from './components/WaitlistForm.tsx';
 import type { PublicEventResponse } from './types/event.ts';
+import { apiUrl, hasExternalApiBase } from './utils/api.ts';
 
 function parseHashRoute(): {
   viewMode: 'public' | 'organizer';
@@ -48,7 +49,16 @@ export default function App() {
 
   const loadPublicEvent = useCallback(async () => {
     try {
-      const res = await fetch('/api/event');
+      const res = await fetch(apiUrl('/api/event'));
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setError(
+          hasExternalApiBase()
+            ? 'The configured backend API did not return event data. Verify VITE_API_BASE_URL and server status.'
+            : 'This static GitHub Pages site needs a connected Node.js backend. Deploy the full-stack server (Cloud Run / Render / Docker) or set VITE_API_BASE_URL in repository variables.'
+        );
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || 'Failed to load event details.');

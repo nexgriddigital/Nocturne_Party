@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Lock } from 'lucide-react';
+import { apiUrl } from '../utils/api.ts';
 import { PageBackdrop } from './PageBackdrop.tsx';
 
 interface OrganizerGateProps {
@@ -18,7 +19,7 @@ export function OrganizerGate({ onAuthenticated, onCancel }: OrganizerGateProps)
 
   useEffect(() => {
     let active = true;
-    fetch('/api/organizer/auth-status')
+    fetch(apiUrl('/api/organizer/auth-status'))
       .then((res) => res.json())
       .then((data: { claimed: boolean; configuredByEnv: boolean }) => {
         if (!active) return;
@@ -58,8 +59,8 @@ export function OrganizerGate({ onAuthenticated, onCancel }: OrganizerGateProps)
     try {
       const endpoint =
         !claimed && !configuredByEnv
-          ? '/api/organizer/claim'
-          : '/api/organizer/login';
+          ? apiUrl('/api/organizer/claim')
+          : apiUrl('/api/organizer/login');
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

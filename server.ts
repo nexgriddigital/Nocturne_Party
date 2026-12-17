@@ -102,6 +102,36 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  const allowedOrigins = new Set(
+    (process.env.CORS_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim().replace(/\/+$/, ''))
+      .filter(Boolean)
+  );
+  if (process.env.APP_URL?.trim()) {
+    try {
+      allowedOrigins.add(new URL(process.env.APP_URL.trim()).origin);
+    } catch {
+      // ignore invalid APP_URL
+    }
+  }
+  const allowAnyOrigin = allowedOrigins.has('*');
+
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin?.trim().replace(/\/+$/, '');
+    if (origin && (allowAnyOrigin || allowedOrigins.has(origin))) {
+      res.setHeader('Access-Control-Allow-Origin', allowAnyOrigin ? '*' : origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   app.use(
     express.json({
       limit: '100kb',
