@@ -13,7 +13,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --test src/utils/revenue.test.ts server/validation.test.ts server/birrgate.test.ts",
+    "test": "node --test src/utils/revenue.test.ts src/utils/confirmationCard.test.ts server/validation.test.ts server/birrgate.test.ts",
     "check": "npm run lint && npm test && npm run build"
   },
   "dependencies": {

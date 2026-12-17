@@ -179,6 +179,13 @@ export default function App() {
             onTierChange={setSelectedTierId}
             onSignupComplete={loadPublicEvent}
             initialDepositTxRef={initialDepositTxRef}
+            eventMeta={{
+              title: eventData.config.title,
+              dateLabel: eventData.config.dateLabel,
+              timeLabel: eventData.config.timeLabel,
+              venueNeighborhood: eventData.config.venueNeighborhood,
+              entryPolicy: eventData.config.entryPolicy,
+            }}
           />
           <HouseNotesSection />
         </main>

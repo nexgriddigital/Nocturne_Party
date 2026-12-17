@@ -3,12 +3,19 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   ExternalLink,
   ShieldCheck,
   Wallet,
 } from 'lucide-react';
 import type { DepositStatus, TicketTier } from '../types/event.ts';
 import { apiUrl } from '../utils/api.ts';
+import {
+  getConfirmationFilename,
+  isConfirmationVerified,
+  renderConfirmationPassDataUrl,
+  type ConfirmationEventMeta,
+} from '../utils/confirmationCard.ts';
 import { formatCurrency } from '../utils/revenue.ts';
 import { PageBackdrop } from './PageBackdrop.tsx';
 
@@ -40,6 +47,7 @@ interface WaitlistFormProps {
   onTierChange: (tierId: string) => void;
   onSignupComplete: () => Promise<void>;
   initialDepositTxRef?: string | null;
+  eventMeta?: ConfirmationEventMeta;
 }
 
 interface FieldErrors {
@@ -60,6 +68,7 @@ export function WaitlistForm({
   onTierChange,
   onSignupComplete,
   initialDepositTxRef,
+  eventMeta,
 }: WaitlistFormProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -78,6 +87,8 @@ export function WaitlistForm({
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [confirmationImageUrl, setConfirmationImageUrl] = useState<string | null>(null);
+  const [downloadingImage, setDownloadingImage] = useState(false);
 
   // Email lookup state
   const [showLookup, setShowLookup] = useState(false);
@@ -118,6 +129,31 @@ export function WaitlistForm({
       active = false;
     };
   }, [initialDepositTxRef, onSignupComplete]);
+
+  // Render the downloadable confirmation image strictly once deposit is confirmed
+  useEffect(() => {
+    if (!confirmation || !isConfirmationVerified(confirmation)) {
+      setConfirmationImageUrl(null);
+      return;
+    }
+
+    let cancelled = false;
+    void renderConfirmationPassDataUrl(confirmation, eventMeta)
+      .then((dataUrl) => {
+        if (!cancelled) {
+          setConfirmationImageUrl(dataUrl);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setConfirmationImageUrl(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [confirmation, eventMeta]);
 
   // Real-time sequential polling while Birr Gate checkout session is active
   useEffect(() => {
@@ -401,12 +437,8 @@ export function WaitlistForm({
   }
 
   async function handleCopySummary() {
-    if (!confirmation) return;
-    const depositNote =
-      confirmation.depositStatus === 'paid'
-        ? `50 ETB deposit paid (${confirmation.txRef ?? 'Birr Gate'})`
-        : '50 ETB deposit pending';
-    const summary = `Nocturne Waitlist #${confirmation.position} · ${confirmation.name} · ${confirmation.tierName} (${confirmation.partySize} guests, est. ${formatCurrency(confirmation.estimatedTotal)} · ${depositNote})`;
+    if (!confirmation || !isConfirmationVerified(confirmation)) return;
+    const summary = `Nocturne Waitlist #${confirmation.position} · ${confirmation.name} · ${confirmation.tierName} (${confirmation.partySize} guests, est. ${formatCurrency(confirmation.estimatedTotal)} · 50 ETB deposit paid ${confirmation.txRef ?? 'Birr Gate'})`;
     try {
       await navigator.clipboard.writeText(summary);
       setCopiedSummary(true);
@@ -416,8 +448,49 @@ export function WaitlistForm({
     }
   }
 
+  async function handleDownloadConfirmation() {
+    if (!confirmation || !isConfirmationVerified(confirmation)) return;
+    setDownloadingImage(true);
+    try {
+      const dataUrl =
+        confirmationImageUrl ||
+        (await renderConfirmationPassDataUrl(confirmation, eventMeta));
+      if (!dataUrl) return;
+      if (!confirmationImageUrl) {
+        setConfirmationImageUrl(dataUrl);
+      }
+
+      const filename = getConfirmationFilename(confirmation);
+      let downloadHref = dataUrl;
+      let objectUrlToRevoke: string | null = null;
+      try {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        objectUrlToRevoke = URL.createObjectURL(blob);
+        downloadHref = objectUrlToRevoke;
+      } catch {
+        // Fall back to direct data URL if blob conversion fails
+      }
+
+      const link = document.createElement('a');
+      link.href = downloadHref;
+      link.download = filename;
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      if (objectUrlToRevoke) {
+        window.setTimeout(() => URL.revokeObjectURL(objectUrlToRevoke!), 1500);
+      }
+    } finally {
+      setDownloadingImage(false);
+    }
+  }
+
   function handleResetForm() {
     setConfirmation(null);
+    setConfirmationImageUrl(null);
     setDepositSkipped(false);
     setGatewaySession(null);
     setPaymentError(null);
@@ -749,105 +822,142 @@ export function WaitlistForm({
                 aria-live="polite"
                 className="rounded-lg border border-[#F59E0B]/50 bg-[#121215]/90 p-5 backdrop-blur-md sm:p-8"
               >
-                <div className="flex items-center gap-3">
-                  <CheckCircle2
-                    className={`h-6 w-6 shrink-0 ${
-                      isDepositPaid ? 'text-[#22C55E]' : 'text-[var(--accent-primary)]'
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <h3 className="font-display text-lg font-bold text-[var(--text-primary)] sm:text-xl">
-                    {isDepositPaid
-                      ? 'You are verified on the waitlist'
-                      : 'You are on the waitlist (Deposit pending)'}
-                  </h3>
-                </div>
-                <p className="mt-3 break-words text-sm text-[var(--text-secondary)]">
-                  Thanks,{' '}
-                  <span className="font-semibold text-[var(--text-primary)]">
-                    {confirmation.name}
-                  </span>
-                  . Your request is logged at position{' '}
-                  <span className="font-mono font-semibold text-[var(--accent-primary)] tabular-nums">
-                    #{confirmation.position}
-                  </span>
-                  {isDepositPaid && confirmation.txRef
-                    ? ` with Birr Gate ref ${confirmation.txRef}.`
-                    : '.'}
-                </p>
+                {isDepositPaid ? (
+                  <>
+                    <div className="flex items-center gap-3">
+                      <CheckCircle2
+                        className="h-6 w-6 shrink-0 text-[#22C55E]"
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <h3 className="font-display text-lg font-bold text-[var(--text-primary)] sm:text-xl">
+                          You are verified on the waitlist
+                        </h3>
+                        <p className="text-xs text-[var(--text-muted)]">
+                          Download or save your confirmation image below.
+                        </p>
+                      </div>
+                    </div>
 
-                <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-b border-white/10 py-4 sm:mt-6 sm:grid-cols-3">
-                  <div>
-                    <dt className="text-xs text-[var(--text-muted)]">Requested Tier</dt>
-                    <dd className="mt-1 text-sm font-medium text-[var(--text-primary)]">
-                      {confirmation.tierName} ({confirmation.partySize})
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-[var(--text-muted)]">Birr Gate Deposit</dt>
-                    <dd
-                      className={`mt-1 font-mono text-sm font-semibold tabular-nums ${
-                        isDepositPaid ? 'text-[#22C55E]' : 'text-[var(--accent-primary)]'
-                      }`}
-                    >
-                      {isDepositPaid ? '50 ETB Paid' : '50 ETB Unpaid'}
-                    </dd>
-                  </div>
-                  <div className="col-span-2 sm:col-span-1">
-                    <dt className="text-xs text-[var(--text-muted)]">
-                      {isDepositPaid ? 'Balance on Invite' : 'Est. Ticket Total'}
-                    </dt>
-                    <dd className="mt-1 font-mono text-sm font-semibold text-[var(--accent-primary)] tabular-nums">
-                      {formatCurrency(
-                        isDepositPaid
-                          ? Math.max(0, confirmation.estimatedTotal - 50)
-                          : confirmation.estimatedTotal
-                      )}
-                    </dd>
-                  </div>
-                </dl>
-
-                <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-                  {!isDepositPaid && (
-                    <button
-                      type="button"
-                      onClick={() => setDepositSkipped(false)}
-                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-md bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[#09090B] transition-colors duration-150 hover:bg-[var(--accent-hover)] sm:min-h-[44px] sm:w-auto cursor-pointer"
-                    >
-                      Pay 50 ETB Deposit
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleCopySummary}
-                    className={`inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] sm:min-h-[44px] sm:w-auto cursor-pointer ${
-                      isDepositPaid
-                        ? 'bg-[var(--accent-primary)] text-[#09090B] hover:bg-[var(--accent-hover)]'
-                        : 'border border-white/15 bg-white/5 text-[var(--text-primary)] hover:bg-white/10'
-                    }`}
-                  >
-                    {copiedSummary ? (
-                      <>
-                        <Check className="h-4 w-4" aria-hidden="true" />
-                        <span>Summary Copied</span>
-                      </>
+                    {confirmationImageUrl ? (
+                      <div className="mt-5 overflow-hidden rounded-lg border border-white/10 bg-[#09090B]">
+                        <img
+                          src={confirmationImageUrl}
+                          alt={`Verified waitlist confirmation image for ${confirmation.name}, position #${confirmation.position}, tier ${confirmation.tierName}`}
+                          className="block h-auto w-full select-none"
+                        />
+                      </div>
                     ) : (
-                      <>
-                        <Copy className="h-4 w-4" aria-hidden="true" />
-                        <span>Copy Confirmation</span>
-                      </>
+                      <div className="mt-5 rounded-lg border border-white/10 bg-[#09090B]/70 p-6 text-center text-xs text-[var(--text-muted)]">
+                        Preparing your downloadable confirmation image...
+                      </div>
                     )}
-                  </button>
 
-                  <button
-                    type="button"
-                    onClick={handleResetForm}
-                    className="min-h-[46px] w-full rounded-md border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] sm:min-h-[44px] sm:w-auto cursor-pointer"
-                  >
-                    Register Another Guest
-                  </button>
-                </div>
+                    <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                      <button
+                        type="button"
+                        disabled={downloadingImage}
+                        onClick={handleDownloadConfirmation}
+                        data-testid="download-confirmation-image"
+                        className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-md bg-[var(--accent-primary)] px-5 py-2 text-sm font-semibold text-[#09090B] transition-colors duration-150 hover:bg-[var(--accent-hover)] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] sm:min-h-[44px] sm:w-auto cursor-pointer whitespace-nowrap"
+                      >
+                        <Download className="h-4 w-4" aria-hidden="true" />
+                        <span>
+                          {downloadingImage ? 'Preparing Image...' : 'Download Confirmation'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCopySummary}
+                        className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-md border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] sm:min-h-[44px] sm:w-auto cursor-pointer whitespace-nowrap"
+                      >
+                        {copiedSummary ? (
+                          <>
+                            <Check className="h-4 w-4" aria-hidden="true" />
+                            <span>Summary Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-4 w-4" aria-hidden="true" />
+                            <span>Copy Details</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleResetForm}
+                        className="min-h-[46px] w-full rounded-md border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] sm:min-h-[44px] sm:w-auto cursor-pointer whitespace-nowrap"
+                      >
+                        Register Another Guest
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-3">
+                      <CheckCircle2
+                        className="h-6 w-6 shrink-0 text-[var(--accent-primary)]"
+                        aria-hidden="true"
+                      />
+                      <h3 className="font-display text-lg font-bold text-[var(--text-primary)] sm:text-xl">
+                        You are on the waitlist (Deposit pending)
+                      </h3>
+                    </div>
+                    <p className="mt-3 break-words text-sm text-[var(--text-secondary)]">
+                      Thanks,{' '}
+                      <span className="font-semibold text-[var(--text-primary)]">
+                        {confirmation.name}
+                      </span>
+                      . Your request is logged at position{' '}
+                      <span className="font-mono font-semibold text-[var(--accent-primary)] tabular-nums">
+                        #{confirmation.position}
+                      </span>
+                      . Complete your 50 ETB Birr Gate deposit to confirm your spot and unlock your
+                      downloadable confirmation image.
+                    </p>
+
+                    <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-b border-white/10 py-4 sm:mt-6 sm:grid-cols-3">
+                      <div>
+                        <dt className="text-xs text-[var(--text-muted)]">Requested Tier</dt>
+                        <dd className="mt-1 text-sm font-medium text-[var(--text-primary)]">
+                          {confirmation.tierName} ({confirmation.partySize})
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-[var(--text-muted)]">Birr Gate Deposit</dt>
+                        <dd className="mt-1 font-mono text-sm font-semibold text-[var(--accent-primary)] tabular-nums">
+                          50 ETB Unpaid
+                        </dd>
+                      </div>
+                      <div className="col-span-2 sm:col-span-1">
+                        <dt className="text-xs text-[var(--text-muted)]">Est. Ticket Total</dt>
+                        <dd className="mt-1 font-mono text-sm font-semibold text-[var(--accent-primary)] tabular-nums">
+                          {formatCurrency(confirmation.estimatedTotal)}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setDepositSkipped(false)}
+                        className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-md bg-[var(--accent-primary)] px-4 py-2 text-sm font-semibold text-[#09090B] transition-colors duration-150 hover:bg-[var(--accent-hover)] sm:min-h-[44px] sm:w-auto cursor-pointer whitespace-nowrap"
+                      >
+                        Pay 50 ETB Deposit
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleResetForm}
+                        className="min-h-[46px] w-full rounded-md border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] sm:min-h-[44px] sm:w-auto cursor-pointer whitespace-nowrap"
+                      >
+                        Register Another Guest
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <form
