@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { HeroSection } from './components/HeroSection.tsx';
 import { HouseNotesSection } from './components/HouseNotesSection.tsx';
+import { IntroLoader } from './components/IntroLoader.tsx';
 import {
   OrganizerDashboard,
   type OrganizerTab,
@@ -45,7 +46,9 @@ export default function App() {
     return params.get('deposit_tx') || params.get('tx_ref') || params.get('txRef');
   });
   const [loading, setLoading] = useState(true);
+  const [showIntro, setShowIntro] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const handleIntroComplete = useCallback(() => setShowIntro(false), []);
 
   const loadPublicEvent = useCallback(async () => {
     try {
@@ -116,6 +119,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {showIntro && <IntroLoader onComplete={handleIntroComplete} />}
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-[var(--accent-primary)] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-[#09090B]"

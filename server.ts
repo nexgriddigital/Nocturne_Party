@@ -352,6 +352,7 @@ async function startServer() {
 
       const appBaseUrl =
         process.env.APP_URL?.trim() ||
+        process.env.RENDER_EXTERNAL_URL?.trim() ||
         `${req.protocol}://${req.get('host') ?? `localhost:${PORT}`}`;
 
       const gatewayResult = await initiateBirrGatePayment({

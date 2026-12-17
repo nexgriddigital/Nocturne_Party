@@ -48,3 +48,69 @@
     }
   }
 }
+
+@keyframes nocturne-n-zoom-out {
+  0% {
+    transform: scale(2.65);
+  }
+  75% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes nocturne-n-from-left {
+  0% {
+    opacity: 0;
+    transform: translate3d(-65vw, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes nocturne-n-from-right {
+  0% {
+    opacity: 0;
+    transform: translate3d(65vw, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes nocturne-n-from-diag {
+  0% {
+    opacity: 0;
+    transform: translate3d(-45vw, -50vh, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.nocturne-n-stage {
+  animation: nocturne-n-zoom-out 1150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform;
+}
+
+.nocturne-n-left {
+  animation: nocturne-n-from-left 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.nocturne-n-right {
+  animation: nocturne-n-from-right 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.nocturne-n-diag {
+  animation: nocturne-n-from-diag 860ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+

@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: nocturne-party
+    runtime: node
+    plan: free
+    buildCommand: npm install --no-audit --no-fund && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: MONGODB_DB_NAME
+        value: nocturne_party
+      - key: MONGODB_URI
+        sync: false
+      - key: ORGANIZER_PASSCODE
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: BIRR_GATE_API_URL
+        sync: false
+      - key: BIRR_GATE_API_KEY
+        sync: false
+      - key: BIRR_GATE_WEBHOOK_SECRET
+        sync: false
+      - key: BIRR_GATE_INIT_PATH
+        sync: false
+      - key: BIRR_GATE_VERIFY_PATH
+        sync: false
+      - key: BIRR_GATE_PROJECT_ID
+        sync: false
+      - key: BIRR_GATE_TELEBIRR_NUMBER
+        sync: false
+      - key: BIRR_GATE_TELEBIRR_NAME
+        sync: false
