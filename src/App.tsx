@@ -7,7 +7,6 @@ import {
   type OrganizerTab,
 } from './components/OrganizerDashboard.tsx';
 import { OrganizerGate } from './components/OrganizerGate.tsx';
-import { TierShowcase } from './components/TierShowcase.tsx';
 import { TopBar } from './components/TopBar.tsx';
 import { WaitlistForm } from './components/WaitlistForm.tsx';
 import type { PublicEventResponse } from './types/event.ts';
@@ -111,12 +110,6 @@ export default function App() {
     window.location.hash = tab === 'revenue' ? '#organizer' : `#organizer/${tab}`;
   }
 
-  function handleSelectTier(tierId: string) {
-    setSelectedTierId(tierId);
-    const el = document.getElementById('waitlist');
-    el?.scrollIntoView({ behavior: 'smooth' });
-  }
-
   return (
     <div className="min-h-screen overflow-x-clip bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {showIntro && <IntroLoader onComplete={handleIntroComplete} />}
@@ -180,11 +173,6 @@ export default function App() {
       ) : (
         <main id="main-content">
           <HeroSection event={eventData} />
-          <TierShowcase
-            event={eventData}
-            selectedTierId={selectedTierId}
-            onSelectTier={handleSelectTier}
-          />
           <WaitlistForm
             tiers={eventData.config.tiers}
             selectedTierId={selectedTierId}

@@ -28,28 +28,16 @@ export function TopBar({ title, viewMode, onToggleView }: TopBarProps) {
           {viewMode === 'public' ? (
             <>
               <a
-                href="#the-night"
+                href="#top"
                 className="transition-colors hover:text-[#F4F4F0] whitespace-nowrap shrink-0"
               >
-                The Night
-              </a>
-              <a
-                href="#tiers"
-                className="transition-colors hover:text-[#F4F4F0] whitespace-nowrap shrink-0"
-              >
-                Ticket Tiers
+                Overview
               </a>
               <a
                 href="#waitlist"
                 className="transition-colors hover:text-[#F4F4F0] whitespace-nowrap shrink-0"
               >
                 Join Waitlist
-              </a>
-              <a
-                href="#faq"
-                className="transition-colors hover:text-[#F4F4F0] whitespace-nowrap shrink-0"
-              >
-                House Notes
               </a>
             </>
           ) : (
@@ -73,7 +61,7 @@ export function TopBar({ title, viewMode, onToggleView }: TopBarProps) {
             onClick={() => onToggleView(viewMode === 'public' ? 'organizer' : 'public')}
             className="min-h-[44px] rounded-md bg-[#F59E0B] px-3.5 py-2 text-xs font-semibold text-[#09090B] transition-colors hover:bg-[#FBBF24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F59E0B] sm:min-h-[40px] sm:px-4 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {viewMode === 'public' ? 'Organizer Planner' : 'Back to Event Page'}
+            {viewMode === 'public' ? 'Organizer' : 'Back to Waitlist'}
           </button>
         </div>
       </div>

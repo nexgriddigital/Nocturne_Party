@@ -93,19 +93,13 @@ export function HeroSection({ event }: HeroSectionProps) {
             {config.entryPolicy}
           </p>
 
-          <div className="flex flex-col items-stretch gap-3 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
+          <div className="pt-2">
             <a
               href="#waitlist"
-              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-md bg-[var(--accent-primary)] px-6 py-3 text-sm font-semibold text-[#09090B] transition-colors duration-150 hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] sm:min-h-[44px] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md bg-[var(--accent-primary)] px-6 py-3 text-sm font-semibold text-[#09090B] transition-colors duration-150 hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] sm:min-h-[44px] sm:w-auto whitespace-nowrap shrink-0"
             >
-              <span>Reserve Your Spot</span>
+              <span>Join the Waitlist</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </a>
-            <a
-              href="#tiers"
-              className="inline-flex min-h-[46px] items-center justify-center rounded-md border border-white/25 bg-[#09090B]/70 px-5 py-3 text-sm font-medium text-[var(--text-primary)] backdrop-blur-sm transition-colors duration-150 hover:bg-[#09090B]/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)] sm:min-h-[44px] whitespace-nowrap shrink-0"
-            >
-              Explore Tiers
             </a>
           </div>
         </div>

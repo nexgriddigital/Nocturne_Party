@@ -65,8 +65,6 @@ export function WaitlistForm({
   const [email, setEmail] = useState('');
   const [handleOrPhone, setHandleOrPhone] = useState('');
   const [partySize, setPartySize] = useState(2);
-  const [referralSource, setReferralSource] = useState('Friend');
-  const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -218,8 +216,6 @@ export function WaitlistForm({
           handleOrPhone: handleOrPhone.trim(),
           tierId: activeTier?.id ?? selectedTierId,
           partySize,
-          referralSource,
-          note: note.trim(),
         }),
       });
       const data = await res.json();
@@ -256,7 +252,6 @@ export function WaitlistForm({
       setName('');
       setEmail('');
       setHandleOrPhone('');
-      setNote('');
       await onSignupComplete();
     } catch {
       setServerError('Network error while submitting. Please try again.');
@@ -449,13 +444,45 @@ export function WaitlistForm({
               id="waitlist-heading"
               className="font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] text-balance sm:text-3xl"
             >
-              Lock in your crew before capacity closes.
+              Join the waitlist.
             </h2>
             <p className="text-sm leading-relaxed text-[var(--text-muted)]">
-              Adding your name helps us size the bar, sound, and staffing properly so
-              nobody waits an hour outside. Confirmed spots require a 50 ETB commitment
-              deposit via Birr Gate.
+              Pick a tier, leave your details, and confirm with a 50 ETB Birr Gate deposit
+              (credited toward your pass).
             </p>
+
+            {!confirmation && (
+              <div className="space-y-2.5 pt-1" role="group" aria-label="Ticket tiers">
+                {tiers.map((tier) => {
+                  const selected = (activeTier?.id ?? selectedTierId) === tier.id;
+                  return (
+                    <button
+                      key={tier.id}
+                      type="button"
+                      onClick={() => onTierChange(tier.id)}
+                      aria-pressed={selected}
+                      className={`w-full rounded-lg border p-3.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F59E0B] ${
+                        selected
+                          ? 'border-[#F59E0B] bg-[#F59E0B]/10'
+                          : 'border-white/15 bg-[#121215]/80 hover:border-white/30'
+                      }`}
+                    >
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="font-display text-sm font-semibold text-[#F4F4F0]">
+                          {tier.name}
+                        </span>
+                        <span className="font-mono text-sm font-semibold text-[#F59E0B] tabular-nums whitespace-nowrap">
+                          {formatCurrency(tier.price)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-[#A1A1AA]">
+                        {tier.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="border-t border-white/10 pt-4 text-sm text-[var(--text-secondary)] sm:pt-5">
               <div className="flex items-center justify-between gap-3 py-2">
@@ -930,23 +957,19 @@ export function WaitlistForm({
 
                   <div>
                     <label
-                      htmlFor="wl-tier"
+                      htmlFor="wl-contact"
                       className="block text-xs font-medium text-[var(--text-secondary)]"
                     >
-                      Preferred Ticket Tier
+                      Phone or Instagram (optional)
                     </label>
-                    <select
-                      id="wl-tier"
-                      value={activeTier?.id ?? ''}
-                      onChange={(e) => onTierChange(e.target.value)}
-                      className="mt-1.5 min-h-[44px] w-full rounded-md border border-white/15 bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                    >
-                      {tiers.map((tier) => (
-                        <option key={tier.id} value={tier.id}>
-                          {tier.name} — {formatCurrency(tier.price)}
-                        </option>
-                      ))}
-                    </select>
+                    <input
+                      id="wl-contact"
+                      type="text"
+                      value={handleOrPhone}
+                      onChange={(e) => setHandleOrPhone(e.target.value)}
+                      placeholder="+251 91 234 5678 or @selam.b"
+                      className="mt-1.5 min-h-[44px] w-full rounded-md border border-white/15 bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder-[#71717A] focus:border-[var(--accent-primary)] focus:outline-none"
+                    />
                   </div>
 
                   <div>
@@ -969,60 +992,6 @@ export function WaitlistForm({
                       ))}
                     </select>
                   </div>
-
-                  <div>
-                    <label
-                      htmlFor="wl-contact"
-                      className="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      Instagram or Phone (optional)
-                    </label>
-                    <input
-                      id="wl-contact"
-                      type="text"
-                      value={handleOrPhone}
-                      onChange={(e) => setHandleOrPhone(e.target.value)}
-                      placeholder="@selam.b or +251 91 234 5678"
-                      className="mt-1.5 min-h-[44px] w-full rounded-md border border-white/15 bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder-[#71717A] focus:border-[var(--accent-primary)] focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="wl-referral"
-                      className="block text-xs font-medium text-[var(--text-secondary)]"
-                    >
-                      How did you hear about us?
-                    </label>
-                    <select
-                      id="wl-referral"
-                      value={referralSource}
-                      onChange={(e) => setReferralSource(e.target.value)}
-                      className="mt-1.5 min-h-[44px] w-full rounded-md border border-white/15 bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
-                    >
-                      <option value="Friend">Friend / Host Invite</option>
-                      <option value="Instagram">Instagram</option>
-                      <option value="Group Chat">Group Chat</option>
-                      <option value="Resident Advisor">Event Listing</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="mt-5">
-                  <label
-                    htmlFor="wl-note"
-                    className="block text-xs font-medium text-[var(--text-secondary)]"
-                  >
-                    Track Request or Arrival Note (optional)
-                  </label>
-                  <input
-                    id="wl-note"
-                    type="text"
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Celebrating a birthday, arriving around 11 PM..."
-                    className="mt-1.5 min-h-[44px] w-full rounded-md border border-white/15 bg-[var(--bg-canvas)] px-3.5 py-2 text-sm text-[var(--text-primary)] placeholder-[#71717A] focus:border-[var(--accent-primary)] focus:outline-none"
-                  />
                 </div>
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1045,23 +1014,15 @@ export function WaitlistForm({
               </form>
             )}
 
-            {/* Bottom auxiliary toolbar: lookup & Admin portal link */}
-            <div className="mt-5 rounded-lg border border-white/10 bg-[#121215]/80 p-4">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-xs">
-                <button
-                  type="button"
-                  onClick={() => setShowLookup((prev) => !prev)}
-                  className="inline-flex min-h-[44px] items-center text-left text-[#A1A1AA] hover:text-[#F4F4F0] underline decoration-white/20 underline-offset-4 sm:min-h-[32px] cursor-pointer"
-                >
-                  {showLookup ? 'Close registration lookup' : 'Already registered? Check deposit status or retrieve your spot'}
-                </button>
-                <a
-                  href="#organizer/guests"
-                  className="inline-flex min-h-[44px] items-center font-medium text-[#F59E0B] hover:text-[#FBBF24] transition-colors sm:min-h-[32px] whitespace-nowrap"
-                >
-                  Organizer: Paid vs Unpaid Guests →
-                </a>
-              </div>
+            {/* Simple email lookup for existing guests */}
+            <div className="mt-4 rounded-lg border border-white/10 bg-[#121215]/80 p-4">
+              <button
+                type="button"
+                onClick={() => setShowLookup((prev) => !prev)}
+                className="inline-flex min-h-[44px] items-center text-left text-xs text-[#A1A1AA] hover:text-[#F4F4F0] underline decoration-white/20 underline-offset-4 sm:min-h-[32px] cursor-pointer"
+              >
+                {showLookup ? 'Close lookup' : 'Already registered? Check your spot or deposit status'}
+              </button>
 
               {showLookup && (
                 <form onSubmit={handleLookupExisting} className="mt-3 border-t border-white/10 pt-3 space-y-2.5">
