@@ -1,0 +1,6 @@
+{
+  "name": "Nocturne",
+  "description": "Party waitlist registration and organizer revenue & break-even planner backed by MongoDB.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
